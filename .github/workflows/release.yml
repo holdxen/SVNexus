@@ -66,12 +66,12 @@ jobs:
             patchelf \
             xdg-utils
 
-      - name: Install macOS dependencies
+      - name: Configure macOS libclang
         if: runner.os == 'macOS'
         run: |
-          export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-          brew install llvm
-          echo "LIBCLANG_PATH=$(brew --prefix llvm)/lib" >> "$GITHUB_ENV"
+          libclang_dir="$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib"
+          test -f "$libclang_dir/libclang.dylib"
+          echo "LIBCLANG_PATH=$libclang_dir" >> "$GITHUB_ENV"
 
       - name: Install Windows dependencies (x64)
         if: matrix.name == 'windows-x64'
