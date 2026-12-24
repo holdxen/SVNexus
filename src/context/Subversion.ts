@@ -13,6 +13,9 @@ import { ClientDifferenceResult } from '@/bindings/ClientDifferenceResult'
 import { CommitOptions } from '@/bindings/CommitOptions'
 import { CommitResult } from '@/bindings/CommitResult'
 import { Config } from '@/bindings/Config'
+import { Conflict } from '@/bindings/Conflict'
+import { ConflictGetOptions } from '@/bindings/ConflictGetOptions'
+import { ConflictResolveOptions } from '@/bindings/ConflictResolveOptions'
 import { ConflictWalkOptions } from '@/bindings/ConflictWalkOptions'
 import { ConflictWalkResult } from '@/bindings/ConflictWalkResult'
 import { CopyOptions } from '@/bindings/CopyOptions'
@@ -291,6 +294,14 @@ export class Subversion {
   }
 
   // --- Conflict ---
+
+  public conflictGet(options: ConflictGetOptions): Promise<Conflict> {
+    return invokeMessagePack('subversion_conflict_get', { id: this.id, options: options })
+  }
+
+  public conflictResolve(options: ConflictResolveOptions): Promise<void> {
+    return invokeMessagePack('subversion_conflict_resolve', { id: this.id, options: options })
+  }
 
   public conflictWalk(options: ConflictWalkOptions): Promise<ConflictWalkResult> {
     return invokeMessagePack('subversion_conflict_walk', { id: this.id, options: options })

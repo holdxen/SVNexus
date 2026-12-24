@@ -118,6 +118,7 @@ export default function PatchDialog(props: PatchDialogProps) {
           <div className={cx(flex, flex_1, min_h_0, gap_x_2)}>
             <div className={cx(flex_1, min_h_0, min_w_0)}>
               <LazyEditor
+                language="patch"
                 value={content}
                 options={{
                   readOnly: true,

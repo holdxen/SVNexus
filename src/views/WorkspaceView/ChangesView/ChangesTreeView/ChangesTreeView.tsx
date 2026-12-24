@@ -781,7 +781,7 @@ export function ChangesTreeView(props: ChangesTreeViewProps) {
 
   const ignoreItems: ContextMenuItemModel[] = []
 
-  const selection = tree.getSelectedItems()
+  const selection = showAll ? tree.getSelectedItems() : tree.getSelectedItems().filter((item) => itemIsVisible(item.getItemData().path))
 
   let extension = null
   if (state.ignore) {

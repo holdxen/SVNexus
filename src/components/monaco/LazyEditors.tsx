@@ -3,6 +3,7 @@ import { Suspense, lazy } from 'react'
 
 import { useTheme } from '@/context/Theme'
 
+import type { MergeEditorProps } from './MergeEditor'
 import { setupMonaco } from './setup'
 
 /**
@@ -25,6 +26,12 @@ const DiffEditor = lazy(async () => {
   return { default: module.DiffEditor }
 })
 
+const MergeEditor = lazy(async () => {
+  await setupMonaco()
+  const module = await import('./MergeEditor')
+  return { default: module.MergeEditor }
+})
+
 function EditorFallback({ className }: { className?: string }) {
   return <div className={className} />
 }
@@ -43,6 +50,15 @@ export function LazyDiffEditor(props: DiffEditorProps) {
   return (
     <Suspense fallback={<EditorFallback className={props.className} />}>
       <DiffEditor {...props} theme={resolved === 'dark' ? 'vs-dark' : 'vs'} />
+    </Suspense>
+  )
+}
+
+export function LazyMergeEditor(props: Omit<MergeEditorProps, 'theme'>) {
+  const resolved = useTheme((state) => state.resolved)
+  return (
+    <Suspense fallback={<EditorFallback className={props.className} />}>
+      <MergeEditor {...props} theme={resolved === 'dark' ? 'vs-dark' : 'vs'} />
     </Suspense>
   )
 }

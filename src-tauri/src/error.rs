@@ -261,6 +261,20 @@ pub enum Error {
         #[snafu(implicit)]
         location: snafu::Location,
     },
+
+    #[snafu(display("Proxy error"))]
+    ProxyError {
+        #[serde(serialize_with = "serialize_with_display")]
+        #[ts(type = "string")]
+        source: Box<dyn std::error::Error + Send + Sync + 'static>,
+        #[serde(skip)]
+        backtrace: Backtrace,
+
+        #[serde(serialize_with = "serialize_location")]
+        #[ts(type = "import('./Location').Location")]
+        #[snafu(implicit)]
+        location: snafu::Location,
+    },
 }
 
 #[cfg(test)]
@@ -361,6 +375,20 @@ impl From<surrealdb::Error> for Error {
     #[track_caller]
     fn from(value: surrealdb::Error) -> Self {
         builder::Database {}.into_error(Box::new(value))
+    }
+}
+
+impl From<async_http_proxy::HttpError> for Error {
+    #[track_caller]
+    fn from(value: async_http_proxy::HttpError) -> Self {
+        builder::Proxy {}.into_error(Box::new(value))
+    }
+}
+
+impl From<tokio_socks::Error> for Error {
+    #[track_caller]
+    fn from(value: tokio_socks::Error) -> Self {
+        builder::Proxy {}.into_error(Box::new(value))
     }
 }
 

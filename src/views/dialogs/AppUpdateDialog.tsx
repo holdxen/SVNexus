@@ -1,13 +1,13 @@
-import { Button, Progress, Typography } from '@douyinfe/semi-ui'
+import { Button, Progress, Radio, RadioGroup, Tag, Typography } from '@douyinfe/semi-ui'
 import { css, cx } from '@linaria/core'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { relaunch } from '@tauri-apps/plugin-process'
-import type { Update } from '@tauri-apps/plugin-updater'
 import { useState } from 'react'
 
 import { useT } from '@/i18n'
 import { useCurrentModal } from '@/lib/multi-modal'
 import { flex, flex_col, flex_1, gap_y_1, gap_y_2 } from '@/styles/Classes'
+import type { UpdateChannel, UpdateOption } from '@/utils/AppUpdate'
 import Logger from '@/utils/Logger'
 
 import { Dialog } from './Dialog'
@@ -30,20 +30,26 @@ const notesStyle = css`
 
 interface UpdateDialogProps {
   visible: boolean
-  update: Update
+  /** 已按展示优先级排好序（Flutter 版在前） */
+  options: UpdateOption[]
   afterClose?: () => void
   onCancel?: () => void
 }
 
 export function AppUpdateDialog(props: UpdateDialogProps) {
   const t = useT()
+  const [selectedChannel, setSelectedChannel] = useState<UpdateChannel>(
+    props.options[0]?.channel ?? 'flutter',
+  )
   const [installing, setInstalling] = useState(false)
   const [percent, setPercent] = useState(0)
   const [indeterminate, setIndeterminate] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const selected =
+    props.options.find((option) => option.channel === selectedChannel) ?? props.options[0]
 
   const startUpdate = async () => {
-    if (installing) {
+    if (installing || !selected) {
       return
     }
     setInstalling(true)
@@ -53,7 +59,7 @@ export function AppUpdateDialog(props: UpdateDialogProps) {
     let received = 0
     let total: number | undefined
     try {
-      await props.update.downloadAndInstall((event) => {
+      await selected.update.downloadAndInstall((event) => {
         if (event.event === 'Started') {
           total = event.data.contentLength
           setIndeterminate(!total)
@@ -83,9 +89,13 @@ export function AppUpdateDialog(props: UpdateDialogProps) {
     props.onCancel?.()
   }
 
+  if (!selected) {
+    return null
+  }
+
   return (
     <Dialog
-      title={t('dialogs.update.found', { version: props.update.version })}
+      title={t('dialogs.update.available')}
       visible={props.visible}
       afterClose={props.afterClose}
       onCancel={handleCancel}
@@ -108,13 +118,33 @@ export function AppUpdateDialog(props: UpdateDialogProps) {
       }
     >
       <div className={cx(flex, flex_col, gap_y_2)}>
+        <RadioGroup
+          type="button"
+          value={selected.channel}
+          disabled={installing}
+          onChange={(e) => setSelectedChannel(e.target.value as UpdateChannel)}
+        >
+          {props.options.map((option) => (
+            <Radio key={option.channel} value={option.channel}>
+              {option.channel === 'flutter'
+                ? t('dialogs.update.channelFlutter')
+                : t('dialogs.update.channelTauri')}
+              {` v${option.update.version}`}
+              {option.channel === 'flutter' ? (
+                <Tag color="green" size="small" style={{ marginLeft: 6 }}>
+                  {t('dialogs.update.recommended')}
+                </Tag>
+              ) : null}
+            </Radio>
+          ))}
+        </RadioGroup>
         <Typography.Text>
           {t('dialogs.update.description', {
-            current: props.update.currentVersion,
-            version: props.update.version,
+            current: selected.update.currentVersion,
+            version: selected.update.version,
           })}
         </Typography.Text>
-        {props.update.body ? <div className={notesStyle}>{props.update.body}</div> : null}
+        {selected.update.body ? <div className={notesStyle}>{selected.update.body}</div> : null}
         <a
           href={GITHUB_RELEASES_URL}
           onClick={(e) => {
@@ -143,13 +173,13 @@ export function AppUpdateDialog(props: UpdateDialogProps) {
   )
 }
 
-export function NiceAppUpdateDialog(props: { update: Update }) {
+export function NiceAppUpdateDialog(props: { options: UpdateOption[] }) {
   const modal = useCurrentModal()
 
   return (
     <AppUpdateDialog
       visible={modal.visible}
-      update={props.update}
+      options={props.options}
       afterClose={modal.remove}
       onCancel={() => {
         modal.hide()

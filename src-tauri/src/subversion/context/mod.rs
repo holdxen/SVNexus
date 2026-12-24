@@ -32,7 +32,6 @@ pub use add::AddOptions;
 pub use checkout::CheckoutOptions;
 pub use cleanup::CleanupOptions;
 pub use commit::{CommitItem, CommitOptions, CommitResult};
-pub use conflict::{Conflict, ConflictWalkOptions, ConflictWalkResult};
 pub use delete::{DeleteOptions, DeleteResult};
 pub use export::ExportOptions;
 pub use import::{ImportOptions, ImportResult};
@@ -54,6 +53,7 @@ use super::{svn_no_error, SubversionError};
 use crate::apr::{self, AprArray, AprPool};
 use crate::error::{self, builder, FrontendError};
 use crate::extensions::{Canonicalization, CommonExtension, OptionExtension};
+use crate::proxy;
 use crate::subversion::version::Version;
 use crate::utils::PointerMutMapper;
 use crate::utils::{Boxed, CStringer};
@@ -219,9 +219,6 @@ pub struct ContextInner {
 
     #[new(default)]
     info_entries: HashMap<String, InfoEntry>,
-
-    #[new(default)]
-    conflicts: Vec<Conflict>,
 }
 
 pub struct Context {
@@ -301,7 +298,7 @@ pub struct Config {
 //     }
 // }
 
-#[derive(new, Serialize, Deserialize, Debug, ts_rs::TS)]
+#[derive(new, Serialize, Deserialize, Debug, Default, ts_rs::TS, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct Proxies {
     pub http: Option<Proxy>,
@@ -363,7 +360,7 @@ pub struct Proxies {
 //     }
 // }
 
-#[derive(new, Debug, Serialize, Deserialize, ts_rs::TS)]
+#[derive(new, Debug, Serialize, Deserialize, ts_rs::TS, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct Proxy {
     pub host: String,
@@ -1987,6 +1984,13 @@ impl Context {
 
             // set proxy
 
+            //             let proxies = match opts.config.proxies {
+            //                 Some(proxies) => proxies,
+            //                 None => {
+            //
+            //                 }
+            //             };
+
             if let Some(proxies) = opts.config.proxies {
                 if let Some(http) = proxies.http {
                     let config = apr::ffi::apr_hash_get(
@@ -2027,6 +2031,66 @@ impl Context {
                             pool.string(password)?,
                         );
                     }
+                } else if let Some(https) = proxies.https {
+                    let config = apr::ffi::apr_hash_get(
+                        hash,
+                        ffi::SVN_CONFIG_CATEGORY_SERVERS.as_ptr() as *const i8 as *const c_void,
+                        ffi::APR_HASH_KEY_STRING
+                            .try_into()
+                            .expect("Failed to convert value"),
+                    ) as *mut ffi::svn_config_t;
+
+                    ffi::svn_config_set(
+                        config,
+                        ffi::SVN_CONFIG_SECTION_GLOBAL.as_ptr() as _,
+                        ffi::SVN_CONFIG_OPTION_HTTP_PROXY_HOST.as_ptr() as _,
+                        pool.string(https.host)?,
+                    );
+
+                    ffi::svn_config_set(
+                        config,
+                        ffi::SVN_CONFIG_SECTION_GLOBAL.as_ptr() as _,
+                        ffi::SVN_CONFIG_OPTION_HTTP_PROXY_PORT.as_ptr() as _,
+                        pool.string(https.port.to_string())?,
+                    );
+
+                    if let Some(username) = https.username {
+                        ffi::svn_config_set(
+                            config,
+                            ffi::SVN_CONFIG_SECTION_GLOBAL.as_ptr() as _,
+                            ffi::SVN_CONFIG_OPTION_HTTP_PROXY_USERNAME.as_ptr() as _,
+                            pool.string(username)?,
+                        );
+                    }
+                    if let Some(password) = https.password {
+                        ffi::svn_config_set(
+                            config,
+                            ffi::SVN_CONFIG_SECTION_GLOBAL.as_ptr() as _,
+                            ffi::SVN_CONFIG_OPTION_HTTP_PROXY_PASSWORD.as_ptr() as _,
+                            pool.string(password)?,
+                        );
+                    }
+                } else if let Some(socks) = proxies.socks {
+                    let local_addr = proxy::start_http_proxy_tunnel(
+                        socks.host,
+                        socks.port,
+                        socks.username,
+                        socks.password,
+                    )?;
+
+                    ffi::svn_config_set(
+                        config,
+                        ffi::SVN_CONFIG_SECTION_GLOBAL.as_ptr() as _,
+                        ffi::SVN_CONFIG_OPTION_HTTP_PROXY_HOST.as_ptr() as _,
+                        pool.string(local_addr.ip().to_string())?,
+                    );
+
+                    ffi::svn_config_set(
+                        config,
+                        ffi::SVN_CONFIG_SECTION_GLOBAL.as_ptr() as _,
+                        ffi::SVN_CONFIG_OPTION_HTTP_PROXY_PORT.as_ptr() as _,
+                        pool.string(local_addr.port().to_string())?,
+                    );
                 }
             }
 

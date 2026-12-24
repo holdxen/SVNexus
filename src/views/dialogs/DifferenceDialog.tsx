@@ -275,6 +275,7 @@ export default function DifferenceDialog(props: DifferenceDialogProps) {
               state={loadingState}
             >
               <LazyEditor
+                language="patch"
                 value={content}
                 options={{
                   readOnly: true,

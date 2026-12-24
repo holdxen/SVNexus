@@ -17,6 +17,10 @@ use crate::{
         context::{
             blame::{BlameOptions, BlameResult},
             cat::{CatOptions, CatResult},
+            conflict::{
+                Conflict, ConflictGetOptions, ConflictResolveOptions, ConflictWalkOptions,
+                ConflictWalkResult,
+            },
             copy::{CopyOptions, CopyResult},
             difference::{ClientDifferenceOptions, ClientDifferenceResult},
             log::{LogEntry, LogOptions, LogResult},
@@ -27,14 +31,14 @@ use crate::{
             upgrade::{UpgradeOptions, UpgradeResult},
             vacuum::VacuumOptions,
             AddOptions, Authentication, CheckoutOptions, CleanupOptions, ClientCertificate,
-            CommitOptions, CommitResult, ConflictWalkOptions, ConflictWalkResult, ContextNotifier,
-            CreateContextOptions, DeleteOptions, DeleteResult, ExportOptions, ImportOptions,
-            ImportResult, InfoOptions, InfoResult, ListOptions, ListResult, LockOptions,
-            MkdirOptions, MkdirResult, NodeKind, PatchOptions, PropertyGetOptions,
-            PropertyGetResult, PropertyListOptions, PropertyListResult, PropertySetOptions,
-            RelocateOptions, Revision, RevisionNumber, RevisionPropertyListOptions,
-            RevisionPropertyListResult, RevisionRange, SSHAuthetication, SslServerCertInfo,
-            StatusOptions, StatusResult, TrustServer, UnlockOptions, UpdateOptions,
+            CommitOptions, CommitResult, ContextNotifier, CreateContextOptions, DeleteOptions,
+            DeleteResult, ExportOptions, ImportOptions, ImportResult, InfoOptions, InfoResult,
+            ListOptions, ListResult, LockOptions, MkdirOptions, MkdirResult, NodeKind,
+            PatchOptions, PropertyGetOptions, PropertyGetResult, PropertyListOptions,
+            PropertyListResult, PropertySetOptions, RelocateOptions, Revision, RevisionNumber,
+            RevisionPropertyListOptions, RevisionPropertyListResult, RevisionRange,
+            SSHAuthetication, SslServerCertInfo, StatusOptions, StatusResult, TrustServer,
+            UnlockOptions, UpdateOptions,
         },
         export::AsyncContext,
         version::{self, Version},
@@ -797,6 +801,24 @@ pub async fn subversion_commit(id: u64, options: CommitOptions) -> error::Result
 pub async fn subversion_copy(id: u64, options: CopyOptions) -> error::Result<CopyResult> {
     let context = context!(id);
     context.call_async(|mut ctx| ctx.copy(options)).await
+}
+
+#[svnexus_macro::messagepack_command]
+pub async fn subversion_conflict_get(
+    id: u64,
+    options: ConflictGetOptions,
+) -> error::Result<Conflict> {
+    let context = context!(id);
+    context.conflict_get(options).await
+}
+
+#[svnexus_macro::messagepack_command]
+pub async fn subversion_conflict_resolve(
+    id: u64,
+    options: ConflictResolveOptions,
+) -> error::Result<()> {
+    let context = context!(id);
+    context.conflict_resolve(options).await
 }
 
 #[svnexus_macro::messagepack_command]

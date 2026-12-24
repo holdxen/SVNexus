@@ -1,6 +1,6 @@
 [package]
 name = "svnexus"
-version = "0.1.5"
+version = "0.1.6"
 description = "A modern Subversion client built with Tauri"
 authors = ["holdxen"]
 edition = "2021"
@@ -75,6 +75,9 @@ known_hosts = { path = './known_hosts' }
 ssh_identity = { path = './ssh_identity' }
 async-trait = "0.1.92"
 clap = { version = "4", features = ["derive"] }
+tokio-socks = "0.5.3"
+async-http-proxy = { version = "1.2.5", features = ["basic-auth", "runtime-tokio"] }
+sthp = { git = "https://github.com/holdxen/socks-to-http-proxy.git", rev = "913cdac6c11c64b7359abcf85358f94c18c000bc" }
 # tauri-plugin = "2.6.3"
 
 

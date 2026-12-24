@@ -21,3 +21,4 @@ export type Error =
   | { unexpectedMessage: { detail: string; location: import('./Location').Location } }
   | { messagePackError: { source: string; location: import('./Location').Location } }
   | { flatlineError: { source: string; location: import('./Location').Location } }
+  | { proxyError: { source: string; location: import('./Location').Location } }

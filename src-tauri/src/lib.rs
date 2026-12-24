@@ -45,9 +45,11 @@ mod extensions;
 mod logs;
 pub mod messagepack_command;
 mod platform;
+mod proxy;
 mod settings;
 mod subversion;
 mod tests;
+mod updater;
 mod utils;
 
 static GUARD: parking_lot::Mutex<Option<WorkerGuard>> = parking_lot::Mutex::new(None);
@@ -353,6 +355,7 @@ pub fn run(mut initial_path: Option<PathBuf>) {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
+            updater::check_update_feed,
             backend::reload,
             backend::reply,
             // subversion

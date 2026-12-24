@@ -1,4 +1,4 @@
-import { AutoComplete, Tag } from '@douyinfe/semi-ui'
+import { AutoComplete, Button, Tag } from '@douyinfe/semi-ui'
 import { css, cx } from '@linaria/core'
 import { useState } from 'react'
 
@@ -10,23 +10,26 @@ import { ScrollArea } from '@/components/ScrollArea'
 import FileKindIcon from '@/components/subversion/FileKindIcon'
 import { replySuccess } from '@/context/Functions'
 import { useT } from '@/i18n'
-import { useCurrentModal } from '@/lib/multi-modal'
+import { useCurrentModal, useModal } from '@/lib/multi-modal'
 import {
   border_box,
   flex,
   flex_1,
   flex_col,
+  gap_x_1,
   gap_x_2,
   gap_y_1,
   gap_y_2,
   gap_y_3,
   grid_cols_1fr_1fr,
+  items_center,
   p_1,
   text_12px,
 } from '@/styles/Classes'
 
 import { Dialog } from './Dialog'
 import DialogFormItem from './DialogFormItem'
+import { NiceMergeConflictDialog } from './MergeConflictDialog'
 
 export interface ConflictDialogProps {
   id: number
@@ -443,7 +446,13 @@ function Header({ description }: { description: WorkingCopyConflictDescription }
   )
 }
 
-function TextBody({ description }: { description: WorkingCopyConflictDescription }) {
+function TextBody({
+  description,
+  onMerge,
+}: {
+  description: WorkingCopyConflictDescription
+  onMerge: () => void
+}) {
   const t = useT()
   const files: { label: string; path: string | null; colorClass: string }[] = [
     { label: t('conflict.role.base'), path: description.baseAbsolutePath, colorClass: val_base },
@@ -472,7 +481,15 @@ function TextBody({ description }: { description: WorkingCopyConflictDescription
           </span>
         </div>
       )}
-      <h3 className={section_title}>{t('conflict.text.filesTitle')}</h3>
+      <div className={cx(flex, items_center, gap_x_1)}>
+        <h3 className={section_title}>{t('conflict.text.filesTitle')}</h3>
+        <div className={cx(flex_1)}></div>
+        {!description.isBinary && description.myAbsolutePath !== null && (
+          <Button size="small" theme="solid" type="primary" onClick={onMerge}>
+            {t('mergeEditor.action')}
+          </Button>
+        )}
+      </div>
       <div className={cx(flex, flex_col, gap_x_2, gap_y_2)}>
         {files.map((f) => (
           <div key={f.label} className={cx(file_card, f.colorClass)}>
@@ -814,8 +831,8 @@ function getChoiceOptions(
         resultColor: 'var(--semi-color-primary)',
       })
     }
-    // merged 选项暂时屏蔽：文本冲突的 merged 需要提供 mergedFile，
-    // mergedFile 的处理方案尚未确定，先不暴露该选项
+    // merged 不进选项网格：它需要 mergedFile，而这份内容由「在合并编辑器中解决」
+    // （MergeConflictDialog）写好并直接回执，不走这里的按钮
   } else if (description.kind === 'tree') {
     // Tree conflict choices accepted by libsvn_wc
     // (resolve_tree_conflict_on_node in conflicts.c):
@@ -949,8 +966,10 @@ export function NiceConflictDialog(props: {
 
 export default function ConflictDialog(props: ConflictDialogProps) {
   const t = useT()
+  const modalHost = useModal()
   const [choice, setChoice] = useState<WorkingCopyConflictChoice>('postpone')
   const [propertyValue, setPropertyValue] = useState<string>('')
+  const [mergeOpen, setMergeOpen] = useState(false)
   const description = props.description
 
   const onOk = async () => {
@@ -987,10 +1006,34 @@ export default function ConflictDialog(props: ConflictDialogProps) {
     props.onCancel?.()
   }
 
+  const openMergeEditor = async () => {
+    setMergeOpen(true)
+    let mergedFile: string | null
+    try {
+      mergedFile = await modalHost
+        .show(NiceMergeConflictDialog, { description })
+        .as<string | null>()
+    } finally {
+      setMergeOpen(false)
+    }
+    if (mergedFile === null || mergedFile === undefined) {
+      return
+    }
+    // 合并结果已经写在 myAbsolutePath（.mine 产物）里，交给 libsvn 安装并清掉冲突标记
+    const value: WorkingCopyConflictResult = {
+      choice: 'merged',
+      mergedFile,
+      saveMerged: false,
+      mergedValue: null,
+    }
+    await replySuccess(props.id, value)
+    props.onOk?.()
+  }
+
   // Body content based on kind
   let bodyContent: React.ReactNode = null
   if (description.kind === 'text') {
-    bodyContent = <TextBody description={description} />
+    bodyContent = <TextBody description={description} onMerge={() => void openMergeEditor()} />
   } else if (description.kind === 'property') {
     bodyContent = <PropertyBody description={description} />
   } else if (description.kind === 'tree') {
@@ -1005,6 +1048,8 @@ export default function ConflictDialog(props: ConflictDialogProps) {
       afterClose={props.afterClose}
       visible={props.visible}
       size="large"
+      closeOnEsc={!mergeOpen}
+      closeIconDisabled={mergeOpen}
     >
       <ScrollArea className={cx(flex_1)} contentClassName={cx(flex, border_box, p_1)}>
         <div className={cx(flex_1, flex, flex_col, gap_y_3)}>

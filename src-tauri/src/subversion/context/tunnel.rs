@@ -7,15 +7,17 @@ use std::{
 use flatline::session::{AuthenticationMethod, InteractiveMethod, KeyboardInteractive, Prompt};
 use snafu::ResultExt;
 use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
+    io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
     net::TcpStream,
     sync::oneshot,
 };
+use tokio_socks::tcp::Socks5Stream;
 
 use crate::{
     apr::AprPool,
     error::{self, builder, FrontendError},
     subversion::{
+        context::Proxies,
         identity,
         stream::{ChannelStream, Streaming, StreamingExtension},
         svn_no_error, SubversionErrorCode,
@@ -659,7 +661,62 @@ impl Tuunel for SSH {
     }
 }
 
-struct Transparent {}
+#[derive(Default)]
+struct Transparent {
+    proxies: Option<Proxies>,
+}
+
+async fn tunnel_stream<T: AsyncRead + AsyncWrite + Unpin>(
+    mut tcp: T,
+    mut request: ChannelStream,
+    response: ChannelStream,
+    mut closed: oneshot::Receiver<()>,
+) -> error::Result<()> {
+    let mut buf = Vec::with_capacity(8192);
+    let mut request_buf = vec![0; 8192];
+
+    let max_len = 1024 * 1024 * 64;
+
+    // let mut closed = std::pin::pin!(closed);
+
+    loop {
+        tokio::select! {
+            result = &mut closed => {
+                if result.is_err() {
+                    tracing::warn!("Unexpected shutdown");
+                }
+                tracing::info!("Shutdown now");
+                break;
+            }
+            result = request.read_async(&mut request_buf) => {
+                let size = result?;
+                tracing::info!("Got size: {}", size);
+                if size == 0 {
+                    tracing::info!("Request closed");
+                    break;
+                }
+
+                tcp.write_all(&request_buf[..size]).await?;
+
+                if size == request_buf.len() && request_buf.len() < max_len {
+                    request_buf.resize(request_buf.len() * 2, 0);
+                }
+            }
+            result = tcp.read_buf(&mut buf) => {
+                let size = result?;
+                tracing::info!("Got size: {}", size);
+                if size == 0 {
+                    tracing::info!("Tcp closed");
+                    break;
+                }
+                response.write_async(&buf[..size]).await?;
+                buf.clear();
+            }
+        }
+    }
+
+    Ok(())
+}
 
 impl Tuunel for Transparent {
     #[tracing::instrument(skip(self))]
@@ -668,61 +725,75 @@ impl Tuunel for Transparent {
         _: Option<&str>,
         host: &str,
         port: u16,
-        mut closed: oneshot::Receiver<()>,
+        closed: oneshot::Receiver<()>,
     ) -> Result<TunnelResult, FrontendError> {
-        let (request1, mut request2) = ChannelStream::create();
+        let (request1, request2) = ChannelStream::create();
         let (response1, response2) = ChannelStream::create();
-        let addr = format!("{}:{}", host, if port == 0 { 3690 } else { port });
+        // let addr = format!("{}:{}", host, if port == 0 { 3690 } else { port });
         // let handle = uniffi::deps::async_compat::get_runtime_handle();
         // let _guard = handle.enter();
         // tracing::info!("Enter handle: {:?} {:?}", handle.name(), handle.id());
+        let proxies = self.proxies.clone();
+        let host = host.to_string();
         tokio::spawn(async move {
             tracing::info!("Start tunnel");
             let result = async {
-                let mut tcp = TcpStream::connect(addr).await?;
-
-                let mut buf = Vec::with_capacity(8192);
-                let mut request_buf = vec![0; 8192];
-
-                let max_len = 1024 * 1024 * 64;
-
-                // let mut closed = std::pin::pin!(closed);
-
-                loop {
-                    tokio::select! {
-                        result = &mut closed => {
-                            if result.is_err() {
-                                tracing::warn!("Unexpected shutdown");
+                if let Some(ref proxies) = proxies {
+                    if let Some(ref http) = proxies.http {
+                        let mut tcp =
+                            TcpStream::connect(format!("{}:{}", http.host, http.port)).await?;
+                        match (&http.username, &http.password) {
+                            (Some(username), Some(password)) => {
+                                async_http_proxy::http_connect_tokio_with_basic_auth(
+                                    &mut tcp, &host, port, username, password,
+                                )
+                                .await?;
                             }
-                            tracing::info!("Shutdown now");
-                            break;
-                        }
-                        result = request2.read_async(&mut request_buf) => {
-                            let size = result?;
-                            tracing::info!("Got size: {}", size);
-                            if size == 0 {
-                                tracing::info!("Request closed");
-                                break;
-                            }
-
-                            tcp.write_all(&request_buf[..size]).await?;
-
-                            if size == request_buf.len() && request_buf.len() < max_len {
-                                request_buf.resize(request_buf.len() * 2, 0);
+                            _ => {
+                                async_http_proxy::http_connect_tokio(&mut tcp, &host, port).await?;
                             }
                         }
-                        result = tcp.read_buf(&mut buf) => {
-                            let size = result?;
-                            tracing::info!("Got size: {}", size);
-                            if size == 0 {
-                                tracing::info!("Tcp closed");
-                                break;
+                        return tunnel_stream(tcp, request2, response2, closed).await;
+                    } else if let Some(ref https) = proxies.https {
+                        let mut tcp =
+                            TcpStream::connect(format!("{}:{}", https.host, https.port)).await?;
+                        match (&https.username, &https.password) {
+                            (Some(username), Some(password)) => {
+                                async_http_proxy::http_connect_tokio_with_basic_auth(
+                                    &mut tcp, &host, port, username, password,
+                                )
+                                .await?;
                             }
-                            response2.write_async(&buf[..size]).await?;
-                            buf.clear();
+                            _ => {
+                                async_http_proxy::http_connect_tokio(&mut tcp, &host, port).await?;
+                            }
                         }
+                        return tunnel_stream(tcp, request2, response2, closed).await;
+                    } else if let Some(ref socks) = proxies.socks {
+                        let socket = match (&socks.username, &socks.password) {
+                            (Some(username), Some(password)) => {
+                                Socks5Stream::connect_with_password(
+                                    format!("{}:{}", socks.host, socks.port).as_str(),
+                                    format!("{}:{}", host, port).as_str(),
+                                    username,
+                                    password,
+                                )
+                                .await?
+                            }
+                            _ => {
+                                Socks5Stream::connect(
+                                    format!("{}:{}", socks.host, socks.port).as_str(),
+                                    format!("{}:{}", host, port).as_str(),
+                                )
+                                .await?
+                            }
+                        };
+                        return tunnel_stream(socket, request2, response2, closed).await;
                     }
                 }
+                let tcp = TcpStream::connect(format!("{}:{}", host, port)).await?;
+                tcp.set_nodelay(true)?;
+                tunnel_stream(tcp, request2, response2, closed).await?;
 
                 error::ok(())
             }
@@ -740,5 +811,5 @@ impl Tuunel for Transparent {
 }
 
 pub fn transparent_tunnel() -> Box<dyn Tuunel + Send> {
-    Box::new(Transparent {})
+    Box::new(Transparent::default())
 }

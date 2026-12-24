@@ -9,6 +9,7 @@ import { conflict } from './messages/conflict'
 import { dialogs } from './messages/dialogs'
 import { feedback } from './messages/feedback'
 import { merge } from './messages/merge'
+import { mergeEditor } from './messages/mergeEditor'
 import { settings } from './messages/settings'
 import { shared } from './messages/shared'
 import { svnDialogs } from './messages/svnDialogs'
@@ -54,6 +55,7 @@ const zh = {
   ...conflict.zh,
   ...feedback.zh,
   ...merge.zh,
+  ...mergeEditor.zh,
   ...changes.zh,
   ...svnDialogs.zh,
   ...advancedDialogs.zh,
@@ -72,6 +74,7 @@ const en: Record<keyof typeof zh, string> = {
   ...conflict.en,
   ...feedback.en,
   ...merge.en,
+  ...mergeEditor.en,
   ...changes.en,
   ...svnDialogs.en,
   ...advancedDialogs.en,
@@ -90,6 +93,7 @@ const es: Record<keyof typeof zh, string> = {
   ...conflict.es,
   ...feedback.es,
   ...merge.es,
+  ...mergeEditor.es,
   ...changes.es,
   ...svnDialogs.es,
   ...advancedDialogs.es,
@@ -108,6 +112,7 @@ const pt: Record<keyof typeof zh, string> = {
   ...conflict.pt,
   ...feedback.pt,
   ...merge.pt,
+  ...mergeEditor.pt,
   ...changes.pt,
   ...svnDialogs.pt,
   ...advancedDialogs.pt,
@@ -126,6 +131,7 @@ const ja: Record<keyof typeof zh, string> = {
   ...conflict.ja,
   ...feedback.ja,
   ...merge.ja,
+  ...mergeEditor.ja,
   ...changes.ja,
   ...svnDialogs.ja,
   ...advancedDialogs.ja,
@@ -144,6 +150,7 @@ const de: Record<keyof typeof zh, string> = {
   ...conflict.de,
   ...feedback.de,
   ...merge.de,
+  ...mergeEditor.de,
   ...changes.de,
   ...svnDialogs.de,
   ...advancedDialogs.de,

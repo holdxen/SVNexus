@@ -2,15 +2,32 @@ import { Descriptions, Divider, Spin, Typography } from '@douyinfe/semi-ui'
 import { Data } from '@douyinfe/semi-ui/lib/es/descriptions'
 import { css, cx } from '@linaria/core'
 import { getVersion, getTauriVersion } from '@tauri-apps/api/app'
+import { openUrl } from '@tauri-apps/plugin-opener'
 import Bowser from 'bowser'
 import { useEffect, useMemo, useState } from 'react'
 
 import { ExtendedVersion } from '@/bindings/ExtendedVersion'
 import { extendedVersion } from '@/context/Functions'
 import { useT } from '@/i18n'
-import { flex, flex_col, items_center, min_h_0 } from '@/styles/Classes'
+import { flex, flex_col, gap_x_2, items_center, min_h_0 } from '@/styles/Classes'
 
 import { ScrollArea } from './ScrollArea'
+
+const GITHUB_REPOSITORY_URL = 'https://github.com/holdxen/SVNexus'
+const SOURCEFORGE_REPOSITORY_URL = 'https://sourceforge.net/projects/svnexus/'
+
+const repo_links = css`
+  margin-top: 8px;
+
+  a {
+    font-size: 13px;
+    color: var(--semi-color-primary);
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+`
 
 const icon_style = css`
   width: 80px;
@@ -86,6 +103,27 @@ export function AboutPanel({ className }: AboutPanelProps) {
           {t('components.about.version', { appVersion })}
         </Typography.Text>
         <Typography.Text style={{ marginTop: 12 }}>{t('components.about.tagline')}</Typography.Text>
+        <div className={cx(flex, items_center, gap_x_2, repo_links)}>
+          <a
+            href={GITHUB_REPOSITORY_URL}
+            onClick={(e) => {
+              e.preventDefault()
+              openUrl(GITHUB_REPOSITORY_URL)
+            }}
+          >
+            GitHub
+          </a>
+          <Typography.Text type="tertiary">·</Typography.Text>
+          <a
+            href={SOURCEFORGE_REPOSITORY_URL}
+            onClick={(e) => {
+              e.preventDefault()
+              openUrl(SOURCEFORGE_REPOSITORY_URL)
+            }}
+          >
+            SourceForge
+          </a>
+        </div>
       </div>
 
       <Divider style={{ margin: '16px 0' }} />

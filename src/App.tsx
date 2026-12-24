@@ -18,7 +18,6 @@ import { listen } from '@tauri-apps/api/event'
 //   readText as tauriReadText,
 // } from '@tauri-apps/plugin-clipboard-manager'
 import { save } from '@tauri-apps/plugin-dialog'
-import { check, Update } from '@tauri-apps/plugin-updater'
 import { useMemoizedFn } from 'ahooks'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BrowserRouter, Routes, Route } from 'react-router'
@@ -51,6 +50,7 @@ import {
   p_4,
 } from './styles/Classes'
 import { TabContent, Tab } from './tab/Tab'
+import { checkForUpdates, type UpdateOption } from './utils/AppUpdate'
 import Logger from './utils/Logger'
 import { NiceAboutDialog } from './views/dialogs/AboutDialog'
 import { NiceAppUpdateDialog } from './views/dialogs/AppUpdateDialog'
@@ -159,7 +159,7 @@ function Home() {
   const locale = useLocale((state) => state.locale)
   const [activeIdentity, setActiveIdentity] = useState<string | number>('')
   const [tabs, setTabs] = useState<TabViewModel[]>([])
-  const [update, setUpdate] = useState<Update | null>(null)
+  const [updates, setUpdates] = useState<UpdateOption[]>([])
   const [notifyLogVisible, setNotifyLogVisible] = useState(false)
   // 「安装命令行工具」只有 macOS 提供，其它平台连菜单项都不显示
   const [isMacos, setIsMacos] = useState(false)
@@ -189,10 +189,10 @@ function Home() {
   }
 
   const showUpdateDialog = () => {
-    if (!update) {
+    if (updates.length === 0) {
       return
     }
-    modal.show(NiceAppUpdateDialog, { update })
+    modal.show(NiceAppUpdateDialog, { options: updates })
   }
 
   const showFeedbackDialog = () => {
@@ -266,10 +266,10 @@ function Home() {
     if (import.meta.env.DEV) {
       return
     }
-    check()
-      .then((available) => {
-        if (available) {
-          setUpdate(available)
+    checkForUpdates()
+      .then((result) => {
+        if (result.options.length > 0) {
+          setUpdates(result.options)
         }
       })
       .catch((e) => {
@@ -280,8 +280,8 @@ function Home() {
   // 手动检查更新：有更新直接弹窗并显示升级图标，无更新提示已最新
   const checkingRef = useRef(false)
   const checkUpdateManually = async () => {
-    if (update) {
-      modal.show(NiceAppUpdateDialog, { update })
+    if (updates.length > 0) {
+      modal.show(NiceAppUpdateDialog, { options: updates })
       return
     }
     if (checkingRef.current) {
@@ -289,10 +289,12 @@ function Home() {
     }
     checkingRef.current = true
     try {
-      const available = await check()
-      if (available) {
-        setUpdate(available)
-        modal.show(NiceAppUpdateDialog, { update: available })
+      const result = await checkForUpdates()
+      if (result.options.length > 0) {
+        setUpdates(result.options)
+        modal.show(NiceAppUpdateDialog, { options: result.options })
+      } else if (result.succeeded === 0) {
+        Toast.error({ content: t('app.update.checkFailed'), stack: true })
       } else {
         Toast.success({ content: t('app.update.upToDate'), stack: true })
       }
@@ -617,7 +619,7 @@ function Home() {
                   </IconButton>
                 </Popover>
               )}
-              {update ? (
+              {updates.length > 0 ? (
                 <IconButton onClick={showUpdateDialog}>
                   <UpgradeIcon></UpgradeIcon>
                 </IconButton>

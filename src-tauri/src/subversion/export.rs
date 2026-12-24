@@ -8,6 +8,10 @@ use crate::{
     subversion::{
         context::{
             cat::{CatOptions, CatResult},
+            conflict::{
+                Conflict, ConflictGetOptions, ConflictResolveOptions, ConflictWalkOptions,
+                ConflictWalkResult,
+            },
             difference::{ClientDifferenceOptions, ClientDifferenceResult},
             log::{LogEntry, LogOptions, LogResult},
             merge::MergeOptions,
@@ -239,6 +243,14 @@ impl AsyncContext {
     //     self.call_async(|mut context| context.initialize_repository(opts, notifier))
     //         .await
     // }
+
+    pub async fn conflict_get(&self, opts: ConflictGetOptions) -> error::Result<Conflict> {
+        self.call_async(|mut context| context.conflict_get(opts)).await
+    }
+
+    pub async fn conflict_resolve(&self, opts: ConflictResolveOptions) -> error::Result<()> {
+        self.call_async(|mut context| context.conflict_resolve(opts)).await
+    }
 
     pub async fn conflict_walk(
         &self,

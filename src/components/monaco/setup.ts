@@ -1,5 +1,7 @@
 import type * as Monaco from 'monaco-editor'
 
+import { registerPatchLanguage } from './patchLanguage'
+
 let setupPromise: Promise<typeof Monaco> | null = null
 
 /**
@@ -62,6 +64,9 @@ async function doSetup(): Promise<typeof Monaco> {
   }
 
   loaderModule.default.config({ monaco })
+
+  // 一次性全局配置：.patch / .diff 语法高亮
+  registerPatchLanguage(monaco)
 
   return monaco
 }
